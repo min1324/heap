@@ -69,33 +69,16 @@ func bpushPopm(b *testing.B, h Interface) {
 	})
 }
 
-func BenchmarkPop1_MapHeap(b *testing.B) {
-	var h heap.Type[any]
-	h.Init(stressShortCap, stressLess)
-	bPop1(b, &h)
-}
-
-func BenchmarkPopm_MapHeap(b *testing.B) {
-	var h heap.Type[any]
-	h.Init(stressShortCap, stressLess)
-	bPopm(b, &h)
-}
-func BenchmarkPush1_MapHeap(b *testing.B) {
-	var h heap.Type[any]
-	h.Init(stressShortCap, stressLess)
-	bpush1(b, &h)
-}
-
-func BenchmarkPushm_MapHeap(b *testing.B) {
-	var h heap.Type[any]
-	h.Init(stressShortCap, stressLess)
-	bpushm(b, &h)
-}
-
-func BenchmarkPushPopm_MapHeap(b *testing.B) {
-	var h heap.Type[any]
-	h.Init(stressShortCap, stressLess)
-	bpushPopm(b, &h)
+func bSlice(b *testing.B, h Interface) {
+	for i := 0; i < b.N; i++ {
+		h.Push(i)
+	}
+	b.ResetTimer()
+	b.RunParallel(func(p *testing.PB) {
+		for p.Next() {
+			_ = h.Slice()
+		}
+	})
 }
 
 // ===========================================
@@ -126,4 +109,81 @@ func BenchmarkPushPopm_SliceHeap(b *testing.B) {
 	var h heap.SliceHeap
 	h.Init(stressShortCap, stressLess)
 	bpushPopm(b, &h)
+}
+
+func BenchmarkPop1_Slice_Heap(b *testing.B) {
+	var h heap.SliceHeap
+	h.Init(stressShortCap, stressLess)
+	bSlice(b, &h)
+}
+
+// ===========================================
+func BenchmarkPop1_MapHeap(b *testing.B) {
+	var h heap.Type[any]
+	h.Init(stressShortCap, stressLess)
+	bPop1(b, &h)
+}
+
+func BenchmarkPopm_MapHeap(b *testing.B) {
+	var h heap.Type[any]
+	h.Init(stressShortCap, stressLess)
+	bPopm(b, &h)
+}
+func BenchmarkPush1_MapHeap(b *testing.B) {
+	var h heap.Type[any]
+	h.Init(stressShortCap, stressLess)
+	bpush1(b, &h)
+}
+
+func BenchmarkPushm_MapHeap(b *testing.B) {
+	var h heap.Type[any]
+	h.Init(stressShortCap, stressLess)
+	bpushm(b, &h)
+}
+
+func BenchmarkPushPopm_MapHeap(b *testing.B) {
+	var h heap.Type[any]
+	h.Init(stressShortCap, stressLess)
+	bpushPopm(b, &h)
+}
+func BenchmarkPop1_Slice_Type(b *testing.B) {
+	var h heap.Type[any]
+	h.Init(stressShortCap, stressLess)
+	bSlice(b, &h)
+}
+
+// ===========================================
+func BenchmarkPop1_TopK(b *testing.B) {
+	var h heap.TopK[any]
+	h.Init(stressShortCap, stressLess)
+	bPop1(b, &h)
+}
+
+func BenchmarkPopm_TopK(b *testing.B) {
+	var h heap.TopK[any]
+	h.Init(stressShortCap, stressLess)
+	bPopm(b, &h)
+}
+func BenchmarkPush1_TopK(b *testing.B) {
+	var h heap.TopK[any]
+	h.Init(stressShortCap, stressLess)
+	bpush1(b, &h)
+}
+
+func BenchmarkPushm_TopK(b *testing.B) {
+	var h heap.TopK[any]
+	h.Init(stressShortCap, stressLess)
+	bpushm(b, &h)
+}
+
+func BenchmarkPushPopm_TopK(b *testing.B) {
+	var h heap.TopK[any]
+	h.Init(stressShortCap, stressLess)
+	bpushPopm(b, &h)
+}
+
+func BenchmarkPop1_Slice_Top(b *testing.B) {
+	var h heap.TopK[any]
+	h.Init(stressShortCap, stressLess)
+	bSlice(b, &h)
 }
