@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 )
 
+// SliceHeap 是一个线程安全的切片堆实现。
 type SliceHeap struct {
 	mu   sync.Mutex
 	flag atomic.Bool   // 初始化标志
@@ -14,12 +15,14 @@ type SliceHeap struct {
 	heap sliceEntry
 }
 
+// NewSlice 创建一个新的切片堆。
 func NewSlice(cap int, f func(a, b any) bool) *SliceHeap {
 	var h SliceHeap
 	h.Init(cap, f)
 	return &h
 }
 
+// Init 初始化切片堆。
 func (h *SliceHeap) Init(cap int, f func(a, b any) bool) {
 	if h.flag.Load() {
 		return // already initialized
@@ -41,19 +44,22 @@ func (h *SliceHeap) Init(cap int, f func(a, b any) bool) {
 	h.flag.Store(true)
 }
 
-// Len implements [Interface].
+// Len 返回堆的长度。
 func (h *SliceHeap) Len() int {
 	return int(h.len.Load())
 }
 
+// Cap 返回堆的容量。
 func (h *SliceHeap) Cap() int {
 	return int(h.cap.Load())
 }
 
+// Empty 返回堆是否为空。
 func (h *SliceHeap) Empty() bool {
 	return h.Len() == 0
 }
 
+// Full 返回堆是否已满。
 func (h *SliceHeap) Full() bool {
 	c := h.cap.Load()
 	if c == 0 {
@@ -62,20 +68,7 @@ func (h *SliceHeap) Full() bool {
 	return h.len.Load() == c
 }
 
-func (h *SliceHeap) Pop() (val any, ok bool) {
-	if h.Empty() {
-		return nil, false
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.Empty() {
-		return nil, false
-	}
-	val = heap.Pop(&h.heap)
-	h.len.Store(uint32(h.heap.Len()))
-	return val, true
-}
-
+// Push 向堆中添加一个元素。
 func (h *SliceHeap) Push(x any) bool {
 	if h.Full() {
 		return false
@@ -90,6 +83,35 @@ func (h *SliceHeap) Push(x any) bool {
 	return true
 }
 
+// Pop 从堆中弹出并返回顶部元素。
+func (h *SliceHeap) Pop() (val any, ok bool) {
+	if h.Empty() {
+		return nil, false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.Empty() {
+		return nil, false
+	}
+	val = heap.Pop(&h.heap)
+	h.len.Store(uint32(h.heap.Len()))
+	return val, true
+}
+
+// Top 返回堆的顶部元素。
+func (h *SliceHeap) Top() (val any, ok bool) {
+	if h.Empty() {
+		return nil, false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.Empty() {
+		return nil, false
+	}
+	return h.heap.data[0], true
+}
+
+// Remove 从堆中删除指定位置的元素。
 func (h *SliceHeap) Remove(i int) (val any, loaded bool) {
 	if i < 0 || i >= h.Len() {
 		return nil, false
@@ -104,17 +126,7 @@ func (h *SliceHeap) Remove(i int) (val any, loaded bool) {
 	return val, true
 }
 
-func (h *SliceHeap) Top() (val any, ok bool) {
-	if h.Empty() {
-		return nil, false
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.Empty() {
-		return nil, false
-	}
-	return h.heap.data[0], true
-}
+// Clone 返回堆的一个副本。
 func (h *SliceHeap) Clone() *SliceHeap {
 	cp := NewSlice(h.Cap(), h.heap.f)
 	if h.Empty() {
@@ -132,6 +144,7 @@ func (h *SliceHeap) Clone() *SliceHeap {
 	return cp
 }
 
+// Slice 返回堆的一个切片副本。
 func (h *SliceHeap) Slice() []any {
 	cp := h.Clone()
 	clen := cp.Len()
@@ -142,7 +155,7 @@ func (h *SliceHeap) Slice() []any {
 	return result
 }
 
-// entry 实现 heap.Interface
+// sliceEntry 实现 heap.Interface
 type sliceEntry struct {
 	f    func(i, j any) bool
 	data []any

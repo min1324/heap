@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 )
 
-// Type is a heap of type T.
+// Type[T] 是一个线程安全的泛式堆实现。
 type Type[T any] struct {
 	mu   sync.Mutex
 	flag atomic.Bool // 初始化标志
@@ -14,12 +14,16 @@ type Type[T any] struct {
 	heap typeEntry[T]
 }
 
+// NewType 创建一个新的 Type[T]。
 func NewType[T any](cap int, f func(a, b T) bool) *Type[T] {
 	var t Type[T]
 	t.Init(cap, f)
 	return &t
 }
 
+// Init 初始化 Type[T]。
+// func 比较两个元素大小，如果 a < b 返回 true，则是最小堆
+// 如果 a > b 返回 true，则是最大堆
 func (t *Type[T]) Init(cap int, f func(a, b T) bool) {
 	if t.flag.Load() {
 		return // already initialized
@@ -41,19 +45,22 @@ func (t *Type[T]) Init(cap int, f func(a, b T) bool) {
 	t.flag.Store(true)
 }
 
-// Len implements [Interface].
+// Len 返回 Type[T] 的长度。
 func (t *Type[T]) Len() int {
 	return int(t.len.Load())
 }
 
+// Cap 返回 Type[T] 的容量。
 func (t *Type[T]) Cap() int {
 	return int(t.cap.Load())
 }
 
+// Empty 返回 Type[T] 是否为空。
 func (t *Type[T]) Empty() bool {
 	return t.Len() == 0
 }
 
+// Full 返回 Type[T] 是否已满。
 func (t *Type[T]) Full() bool {
 	c := t.cap.Load()
 	if c == 0 {
@@ -62,20 +69,7 @@ func (t *Type[T]) Full() bool {
 	return t.len.Load() == c
 }
 
-func (t *Type[T]) Pop() (val T, ok bool) {
-	if t.Empty() {
-		return val, false
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.Empty() {
-		return val, false
-	}
-	val = Pop(&t.heap)
-	t.len.Store(uint32(t.heap.Len()))
-	return val, true
-}
-
+// Push 向 Type[T] 中插入元素。如果堆已满返回false。
 func (t *Type[T]) Push(x T) bool {
 	if t.Full() {
 		return false
@@ -90,6 +84,36 @@ func (t *Type[T]) Push(x T) bool {
 	return true
 }
 
+// Pop 弹出 Type[T] 的堆顶元素。
+func (t *Type[T]) Pop() (val T, ok bool) {
+	if t.Empty() {
+		return val, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.Empty() {
+		return val, false
+	}
+	val = Pop(&t.heap)
+	t.len.Store(uint32(t.heap.Len()))
+	return val, true
+}
+
+// Top 返回 Type[T] 的堆顶元素。
+func (t *Type[T]) Top() (val T, ok bool) {
+	if t.Empty() {
+		return val, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.Empty() {
+		return val, false
+	}
+	val = t.heap.data[0]
+	return val, true
+}
+
+// Remove 删除 Type[T] 中的第 i 个元素，并返回该元素。
 func (t *Type[T]) Remove(i int) (val T, loaded bool) {
 	if i < 0 || i >= t.Len() {
 		return val, false
@@ -104,19 +128,7 @@ func (t *Type[T]) Remove(i int) (val T, loaded bool) {
 	return val, true
 }
 
-func (t *Type[T]) Top() (val T, ok bool) {
-	if t.Empty() {
-		return val, false
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.Empty() {
-		return val, false
-	}
-	val = t.heap.data[0]
-	return val, true
-}
-
+// Clone 返回 Type[T] 的副本。
 func (t *Type[T]) Clone() *Type[T] {
 	cp := NewType(t.Cap(), t.heap.f)
 	if t.Empty() {
@@ -134,6 +146,7 @@ func (t *Type[T]) Clone() *Type[T] {
 	return cp
 }
 
+// Slice 返回 Type[T] 的切片。
 func (t *Type[T]) Slice() []T {
 	cp := t.Clone()
 	clen := cp.Len()

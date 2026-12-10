@@ -7,7 +7,10 @@ import (
 
 // =============================================================
 
-// TopK is a heap of type T.
+// TopK 是一个堆，容量为 cap，堆顶为最小值或者最大值，根据 f 函数决定
+// f(a, b) 返回 true，表示 a < b，则堆为最小堆
+// f(a, b) 返回 true，表示 a > b，则堆为最大堆
+// Push 时，如果堆未满直接入堆，如果堆已满，且 f(top,x) 返回 true，则替换堆顶
 type TopK[T any] struct {
 	mu   sync.Mutex
 	flag atomic.Bool // 初始化标志
@@ -17,6 +20,7 @@ type TopK[T any] struct {
 	heap typeEntry[T]
 }
 
+// Init 初始化，cap为堆保留的容量，f为比较函数
 func (h *TopK[T]) Init(cap int, f func(a, b T) bool) {
 	if h.flag.Load() {
 		return // already initialized
@@ -38,26 +42,32 @@ func (h *TopK[T]) Init(cap int, f func(a, b T) bool) {
 	h.flag.Store(true)
 }
 
-// Len implements [Interface].
+// Len 返回堆中元素个数
 func (h *TopK[T]) Len() int {
 	return int(h.len.Load())
 }
 
+// Cap 返回堆的容量
 func (h *TopK[T]) Cap() int {
 	return int(h.cap.Load())
 }
 
+// Empty 返回堆是否为空
 func (h *TopK[T]) Empty() bool {
 	return h.Len() == 0
 }
 
+// Full 返回堆是否已满
 func (h *TopK[T]) Full() bool {
 	return h.len.Load() == h.cap.Load()
 }
 
+// Push 入堆，如果堆已满，且 f(top,x) 返回 true，则替换堆顶
+// 返回 true 表示入堆成功，返回 false 表示入堆失败
 func (h *TopK[T]) Push(x T) bool {
 	if h.Full() {
 		top := h.top.Load()
+		// x <= top 跳过
 		if top != nil && !h.heap.f(*top, x) {
 			return false
 		}
@@ -85,6 +95,7 @@ func (h *TopK[T]) Push(x T) bool {
 	return true
 }
 
+// Pop 出堆，返回堆顶元素，如果堆为空，返回 false
 func (h *TopK[T]) Pop() (val T, ok bool) {
 	if h.Empty() {
 		return val, false
@@ -104,6 +115,7 @@ func (h *TopK[T]) Pop() (val T, ok bool) {
 	return val, true
 }
 
+// Peek 返回堆顶元素，如果堆为空，返回 false
 func (h *TopK[T]) Top() (val T, ok bool) {
 	if h.Empty() {
 		return val, false
@@ -115,37 +127,7 @@ func (h *TopK[T]) Top() (val T, ok bool) {
 	return *top, true
 }
 
-func (h *TopK[T]) Clone() *TopK[T] {
-	var cp TopK[T]
-
-	if h.Empty() {
-		cp.Init(int(h.cap.Load()), h.heap.f)
-		return &cp
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	cp.Init(int(h.cap.Load()), h.heap.f)
-	if h.Empty() {
-		return &cp
-	}
-	cp.heap.data = make([]T, h.heap.Len())
-	copy(cp.heap.data, h.heap.data)
-	cp.len.Store(uint32(h.heap.Len()))
-	cp.cap.Store(h.cap.Load())
-	cp.top.Store(&cp.heap.data[0])
-	return &cp
-}
-
-func (h *TopK[T]) Slice() []T {
-	cp := h.Clone()
-	clen := cp.Len()
-	result := make([]T, 0, clen)
-	for i := 0; i < clen; i++ {
-		result = append(result, Pop(&cp.heap))
-	}
-	return result
-}
-
+// Remove 删除堆中第 i 个元素，返回删除的元素，如果 i 超出范围，返回 false
 func (h *TopK[T]) Remove(i int) (val T, loaded bool) {
 	if i < 0 || i >= h.Len() {
 		return val, false
@@ -158,4 +140,37 @@ func (h *TopK[T]) Remove(i int) (val T, loaded bool) {
 	val = Remove(&h.heap, i)
 	h.len.Store(uint32(h.heap.Len()))
 	return val, true
+}
+
+// Clone 返回堆的副本
+func (h *TopK[T]) Clone() *TopK[T] {
+	var cp TopK[T]
+	if h.Empty() {
+		cp.Init(int(h.cap.Load()), h.heap.f)
+		return &cp
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	// 锁内，确保堆不变
+	cp.Init(int(h.cap.Load()), h.heap.f)
+	if h.Empty() {
+		return &cp
+	}
+	cp.heap.data = make([]T, h.heap.Len())
+	copy(cp.heap.data, h.heap.data)
+	cp.len.Store(uint32(h.heap.Len()))
+	cp.cap.Store(h.cap.Load())
+	cp.top.Store(&cp.heap.data[0])
+	return &cp
+}
+
+// Slice 返回堆的切片
+func (h *TopK[T]) Slice() []T {
+	cp := h.Clone()
+	clen := cp.Len()
+	result := make([]T, 0, clen)
+	for i := 0; i < clen; i++ {
+		result = append(result, Pop(&cp.heap))
+	}
+	return result
 }
