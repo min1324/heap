@@ -167,3 +167,47 @@ type User struct {
 	name string
 	scop int
 }
+
+func TestTopK_BatchPush(t *testing.T) {
+	type T = int
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		cap   int
+		vals  []T
+		want  int
+		want2 []T
+	}{
+		// TODO: Add test cases.
+		{
+			name:  "test1",
+			cap:   10,
+			vals:  []T{20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+			want:  10,
+			want2: []T{11, 12, 13, 14, 15, 16, 17, 18, 19, 20},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// TODO: construct the receiver type.
+			var h heap.TopK[T]
+			h.Init(tt.cap, func(a, b T) bool {
+				return a < b
+			})
+			got := h.BatchPush(tt.vals...)
+			// TODO: update the condition below to compare got with tt.want.
+			if got != tt.want {
+				t.Errorf("BatchPush(got) = %v, want %v", got, tt.want)
+			}
+			slice := h.Slice()
+			if len(slice) != len(tt.want2) {
+				t.Errorf("BatchPush(slice) = %v, want %v", slice, tt.want2)
+			}
+			for i, v := range slice {
+				if v != tt.want2[i] {
+					t.Errorf("BatchPush(range) = %v, want %v", slice, tt.want2)
+				}
+			}
+		})
+	}
+}

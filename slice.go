@@ -155,6 +155,60 @@ func (h *SliceHeap) Slice() []any {
 	return result
 }
 
+// BatchPush 批量向堆中添加元素。
+func (h *SliceHeap) BatchPush(vals ...any) int {
+	if h.Full() {
+		return 0
+	}
+	if len(vals) == 0 {
+		return 0
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.Full() {
+		return 0
+	}
+	oldLen := h.heap.Len()
+	n := len(vals)
+	letNum := h.Cap() - oldLen
+	if h.cap.Load() > 0 && n > letNum {
+		n = letNum
+	}
+	if n > h.Cap()>>1 {
+		// 如果n大于容量的一半，则直接使用heap.Init
+		h.heap.data = append(h.heap.data, vals[:n]...)
+		heap.Init(&h.heap)
+	} else {
+		for i := 0; i < n; i++ {
+			heap.Push(&h.heap, vals[i])
+		}
+	}
+	h.len.Store(uint32(h.heap.Len()))
+	return n
+}
+
+// BatchPop 批量从堆中弹出元素。
+func (h *SliceHeap) BatchPop(num int) []any {
+	if h.Empty() || num < 1 {
+		return nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.Empty() {
+		return nil
+	}
+	hLen := h.heap.Len()
+	if num > hLen {
+		num = hLen
+	}
+	result := make([]any, 0, num)
+	for i := 0; i < num; i++ {
+		result = append(result, heap.Pop(&h.heap))
+	}
+	h.len.Store(uint32(h.heap.Len()))
+	return result
+}
+
 // sliceEntry 实现 heap.Interface
 type sliceEntry struct {
 	f    func(i, j any) bool

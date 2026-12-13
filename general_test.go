@@ -3,6 +3,7 @@ package heap_test
 import (
 	"fmt"
 	"heap"
+	"reflect"
 	"testing"
 )
 
@@ -17,6 +18,32 @@ type Interface interface {
 	Cap() int
 	Slice() []any
 	Init(cap int, f func(a, b any) bool)
+	BatchPush(vals ...any) (ok int)
+	BatchPop(count int) (vals []any)
+}
+
+func NewSliceTestInterface(cap int, f func(a, b any) bool) Interface {
+	return heap.NewSlice(cap, f)
+}
+
+func NewTypeTestInterface(cap int, f func(a, b any) bool) Interface {
+	return heap.NewType(cap, f)
+}
+
+func NewTopTestInterface(cap int, f func(a, b any) bool) Interface {
+	return heap.NewTopK(cap, f)
+}
+
+func newFactor(h Interface, cap int, f func(a, b any) bool) Interface {
+	switch reflect.TypeOf(h) {
+	case reflect.TypeOf(&heap.SliceHeap{}):
+		return NewSliceTestInterface(cap, f)
+	case reflect.TypeOf(&heap.Type[any]{}):
+		return NewTypeTestInterface(cap, f)
+	case reflect.TypeOf(&heap.TopK[any]{}):
+		return NewTopTestInterface(cap, f)
+	}
+	return nil
 }
 
 func perHeap(t *testing.T, f func(t *testing.T, h Interface)) {
@@ -228,6 +255,133 @@ func TestHeap_Slice(t *testing.T) {
 			if v != want[i] {
 				t.Errorf("Slice() = %v, want %v", result, want)
 			}
+		}
+	})
+}
+
+func TestSliceHeap_BatchPush(t *testing.T) {
+	perHeap(t, func(t *testing.T, h Interface) {
+		tests := []struct {
+			name string // description of this test case
+			// Named input parameters for receiver constructor.
+			cap int
+			f   func(a any, b any) bool
+			// Named input parameters for target function.
+			vals  []any
+			want  int
+			want2 []any
+		}{
+			// TODO: Add test cases.
+			{
+				name:  "正常",
+				cap:   10,
+				f:     func(a any, b any) bool { return a.(int) < b.(int) },
+				vals:  []any{10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+				want:  10,
+				want2: []any{1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+			},
+			{
+				name:  "超容量",
+				cap:   10,
+				f:     func(a any, b any) bool { return a.(int) < b.(int) },
+				vals:  []any{12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0},
+				want:  10,
+				want2: []any{3, 4, 5, 6, 7, 8, 9, 10, 11, 12},
+			},
+			{
+				name:  "容量为0",
+				cap:   0,
+				f:     func(a any, b any) bool { return a.(int) < b.(int) },
+				vals:  []any{11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+				want:  11,
+				want2: []any{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
+			},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				h := newFactor(h, tt.cap, tt.f)
+				got := h.BatchPush(tt.vals...)
+				// TODO: update the condition below to compare got with tt.want.
+				if got != tt.want {
+					t.Errorf("BatchPush(push) = %v, want %v", got, tt.want)
+				}
+				slices := h.Slice()
+				if len(slices) != len(tt.want2) {
+					t.Errorf("BatchPush(len) = %v, want %v", got, tt.want)
+				}
+				for i := 0; i < len(slices); i++ {
+					if slices[i] != tt.want2[i] {
+						t.Errorf("BatchPush(slice) = %v, want %v", slices[i], tt.want2[i])
+					}
+				}
+			})
+		}
+	})
+}
+
+func TestSliceHeap_BatchPop(t *testing.T) {
+	perHeap(t, func(t *testing.T, h Interface) {
+		tests := []struct {
+			name string // description of this test case
+			// Named input parameters for receiver constructor.
+			cap int
+			f   func(a any, b any) bool
+			// Named input parameters for target function.
+			vals []any
+			num  int
+			want []any
+		}{
+			// TODO: Add test cases.
+			{
+				name: "正常",
+				cap:  10,
+				f:    func(a any, b any) bool { return a.(int) < b.(int) },
+				vals: []any{10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+				num:  5,
+				want: []any{1, 2, 3, 4, 5},
+			},
+			{
+				name: "超容量",
+				cap:  10,
+				f:    func(a any, b any) bool { return a.(int) < b.(int) },
+				vals: []any{10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+				num:  15,
+				want: []any{1, 2, 3, 4, 5, 6, 7, 8, 9, 10},
+			},
+			{
+				name: "容量为0",
+				cap:  0,
+				f:    func(a any, b any) bool { return a.(int) < b.(int) },
+				vals: []any{10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+				num:  5,
+				want: []any{1, 2, 3, 4, 5},
+			},
+			{
+				name: "num为0",
+				cap:  0,
+				f:    func(a any, b any) bool { return a.(int) < b.(int) },
+				vals: []any{10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
+				num:  0,
+				want: []any{},
+			},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				h := newFactor(h, tt.cap, tt.f)
+				for _, v := range tt.vals {
+					h.Push(v)
+				}
+				got := h.BatchPop(tt.num)
+				// TODO: update the condition below to compare got with tt.want.
+				if len(got) != len(tt.want) {
+					t.Errorf("BatchPop(len) = %v, want %v", got, tt.want)
+				}
+				for i := 0; i < len(got); i++ {
+					if got[i] != tt.want[i] {
+						t.Errorf("BatchPop(pop) = %v, want %v", got, tt.want)
+					}
+				}
+			})
 		}
 	})
 }

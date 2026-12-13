@@ -20,6 +20,12 @@ type TopK[T any] struct {
 	heap typeEntry[T]
 }
 
+func NewTopK[T any](cap int, f func(a, b T) bool) *TopK[T] {
+	h := &TopK[T]{}
+	h.Init(cap, f)
+	return h
+}
+
 // Init 初始化，cap为堆保留的容量，f为比较函数
 func (h *TopK[T]) Init(cap int, f func(a, b T) bool) {
 	if h.flag.Load() {
@@ -172,5 +178,63 @@ func (h *TopK[T]) Slice() []T {
 	for i := 0; i < clen; i++ {
 		result = append(result, Pop(&cp.heap))
 	}
+	return result
+}
+
+// BatchPush 是一个批量插入堆元素的方法
+func (h *TopK[T]) BatchPush(vals ...T) int {
+	if len(vals) == 0 {
+		return 0
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	available := h.Cap() - h.Len()
+	num := len(vals)
+	if available < num {
+		num = available
+	}
+	pushNum := 0
+	for i := 0; i < num; i++ {
+		Push(&h.heap, vals[i])
+		pushNum++
+		h.len.Store(uint32(h.heap.Len()))
+		h.top.Store(&h.heap.data[0])
+	}
+	for i := num; i < len(vals); i++ {
+		top := h.top.Load()
+		// x <= top 跳过
+		if top != nil && !h.heap.f(*top, vals[i]) {
+			continue
+		}
+		// x > top，替换堆顶
+		n := h.heap.Len()
+		h.heap.data[0] = vals[i]
+		down(&h.heap, 0, n)
+		// 更新堆顶
+		h.top.Store(&h.heap.data[0])
+		pushNum++
+	}
+	return pushNum
+}
+
+// BatchPop 是一个批量弹出堆顶元素的方法
+func (h *TopK[T]) BatchPop(num int) []T {
+	if h.Empty() || num < 1 {
+		return nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.Empty() {
+		return nil
+	}
+	hLen := h.heap.Len()
+	if num > hLen {
+		num = hLen
+	}
+	result := make([]T, 0, num)
+	for i := 0; i < num; i++ {
+		result = append(result, Pop(&h.heap))
+	}
+	h.len.Store(uint32(h.heap.Len()))
 	return result
 }

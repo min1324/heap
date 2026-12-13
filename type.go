@@ -157,6 +157,62 @@ func (t *Type[T]) Slice() []T {
 	return result
 }
 
+// BatchPush 是一个批量插入堆元素的方法
+func (h *Type[T]) BatchPush(vals ...T) int {
+	if h.Full() {
+		return 0
+	}
+	if len(vals) == 0 {
+		return 0
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.Full() {
+		return 0
+	}
+	oldLen := h.heap.Len()
+	n := len(vals)
+	letNum := h.Cap() - oldLen
+	if h.cap.Load() > 0 && n > letNum {
+		n = letNum
+	}
+	if n > h.Cap()>>1 {
+		// 如果n大于容量的一半，则直接使用heap.Init
+		h.heap.data = append(h.heap.data, vals[:n]...)
+		Init(&h.heap)
+	} else {
+		for i := 0; i < n; i++ {
+			Push(&h.heap, vals[i])
+		}
+	}
+	h.len.Store(uint32(h.heap.Len()))
+	return n
+}
+
+// BatchPop 是一个批量弹出堆顶元素的方法
+func (h *Type[T]) BatchPop(num int) []T {
+	if h.Empty() || num < 1 {
+		return nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.Empty() {
+		return nil
+	}
+	hLen := h.heap.Len()
+	if num > hLen {
+		num = hLen
+	}
+	result := make([]T, 0, num)
+	for i := 0; i < num; i++ {
+		result = append(result, Pop(&h.heap))
+	}
+	h.len.Store(uint32(h.heap.Len()))
+	return result
+}
+
+// ========================================================
+
 // typeEntry implements [Interface].
 type typeEntry[T any] struct {
 	f    func(i, j T) bool
