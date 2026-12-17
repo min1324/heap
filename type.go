@@ -143,6 +143,7 @@ func (t *Type[T]) Clone() *Type[T] {
 	copy(cp.heap.data, t.heap.data)
 	cp.len.Store(uint32(t.heap.Len()))
 	cp.cap.Store(t.cap.Load())
+	cp.flag.Store(true)
 	return cp
 }
 
@@ -172,18 +173,22 @@ func (h *Type[T]) BatchPush(vals ...T) int {
 	}
 	oldLen := h.heap.Len()
 	n := len(vals)
-	letNum := h.Cap() - oldLen
-	if h.cap.Load() > 0 && n > letNum {
-		n = letNum
+
+	capLimit := int(h.cap.Load())
+	if capLimit > 0 {
+		letNum := h.Cap() - oldLen
+		if n > letNum {
+			n = letNum
+		}
 	}
-	if n > h.Cap()>>1 {
-		// 如果n大于容量的一半，则直接使用heap.Init
-		h.heap.data = append(h.heap.data, vals[:n]...)
-		Init(&h.heap)
-	} else {
+	if capLimit > 0 && (n < capLimit>>3) && (n+oldLen < capLimit) {
+		// vals小于 1/8 容量直接用push
 		for i := 0; i < n; i++ {
 			Push(&h.heap, vals[i])
 		}
+	} else {
+		h.heap.data = append(h.heap.data, vals[:n]...)
+		Init(&h.heap)
 	}
 	h.len.Store(uint32(h.heap.Len()))
 	return n
