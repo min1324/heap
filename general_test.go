@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-var testShortCap = 1 << 6
+var testShortCap = 1 << 10
 
 type Interface interface {
 	Push(x any) (ok bool)
@@ -246,21 +246,25 @@ func TestHeap_Clone_Type(t *testing.T) {
 
 func TestHeap_Slice(t *testing.T) {
 	perHeap(t, func(t *testing.T, h Interface) {
-		vals := []any{5, 4, 6, 3, 2}
-		want := []any{2, 3, 4, 5, 6}
+		var cap = testShortCap
+		vals := make([]any, cap)
+		want := make([]any, cap)
+		for i := 0; i < cap; i++ {
+			vals[cap-1-i] = i
+			want[i] = i
+		}
 		for i, v := range vals {
 			if !h.Push(v) {
 				t.Errorf("Push failed at index %d", i)
 			}
 		}
-		t.Logf("len:%v,cap:%v,%v", h.Len(), h.Cap(), h)
 		result := h.Slice()
 		if len(result) != len(want) {
-			t.Errorf("Slice() = %v, want %v", result, want)
+			t.Errorf("Slice() = %v, want %v", len(result), len(want))
 		}
 		for i, v := range result {
 			if v != want[i] {
-				t.Errorf("Slice() = %v, want %v", result, want)
+				t.Errorf("Slice() = %v, want %v", result[i], want[i])
 			}
 		}
 	})

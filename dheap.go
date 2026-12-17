@@ -12,6 +12,13 @@ import (
 // 任意的节点 i,其父节点为:(i-1)/d,其子节点为:d*i+1,...,d*i+d
 // 0 节点为堆根节点
 // 0 节点子节点为：0*d+1,...,0*d+d = 1,...,d
+//
+// 常用的 D-堆有：4叉堆，可以将down和up的乘除法运算换成位移运算
+//
+// 插入操作时间复杂度：O(log_d(n))
+// 删除操作时间复杂度：O(dlog_d(n))
+// 查找操作时间复杂度：O(1)
+// 构建堆操作时间复杂度：O(n)
 type DHeap[T any] struct {
 	mu   sync.Mutex
 	flag atomic.Bool
@@ -238,16 +245,13 @@ func InitD[T any](h Interface[T], D int) {
 	}
 }
 
-// PushD D-堆插入元素
-// The complexity is O(logd N) where n = h.Len().
+// PushD D-堆插入元素，时间复杂度：O(log_d(N))
 func PushD[T any](h Interface[T], x T, D int) {
 	h.Push(x)
 	upD(h, h.Len()-1, D)
 }
 
-// PopD  D-堆弹出堆顶元素
-// The complexity is O(dlogd n) where n = h.Len().
-// Pop is equivalent to RemoveD(h, 0).
+// PopD  D-堆弹出堆顶元素，时间复杂度：O(dlog_d(N))
 func PopD[T any](h Interface[T], D int) T {
 	n := h.Len() - 1
 	h.Swap(0, n)
@@ -255,8 +259,7 @@ func PopD[T any](h Interface[T], D int) T {
 	return h.Pop()
 }
 
-// RemoveD D-堆删除元素
-// The complexity is O(dlogd n) where n = h.Len().
+// RemoveD D-堆删除元素，时间复杂度：O(dlog_d(N))
 func RemoveD[T any](h Interface[T], i int, D int) T {
 	n := h.Len() - 1
 	if n != i {
@@ -268,15 +271,14 @@ func RemoveD[T any](h Interface[T], i int, D int) T {
 	return h.Pop()
 }
 
-// FixD D-堆修复元素
-// The complexity is O(dlogd n) where n = h.Len().
+// FixD D-堆修复元素，时间复杂度：O(dlog_d(N))
 func FixD[T any](h Interface[T], i int, D int) {
 	if !downD(h, i, h.Len(), D) {
 		upD(h, i, D)
 	}
 }
 
-// 从i开始向上调整堆,i>0
+// 从i开始向上调整堆，i>0，时间复杂度：O(log_d(N))
 func upD(h sort.Interface, i int, D int) {
 	for i > 0 {
 		p := (i - 1) / D // parent
@@ -288,7 +290,7 @@ func upD(h sort.Interface, i int, D int) {
 	}
 }
 
-// 从i开始向下调整堆,i<n
+// 从i开始向下调整堆,i<n，时间复杂度：O(dlog_d(N))
 func downD(h sort.Interface, i, n int, D int) bool {
 	parent := i
 	for {
@@ -298,7 +300,7 @@ func downD(h sort.Interface, i, n int, D int) bool {
 			break
 		}
 		lastChild := parent*D + D
-		if lastChild >= n {
+		if lastChild >= n || lastChild < 0 {
 			// 边界条件
 			lastChild = n - 1
 		}
