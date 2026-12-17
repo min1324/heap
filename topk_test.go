@@ -2,8 +2,9 @@ package heap_test
 
 import (
 	"fmt"
-	"heap"
 	"testing"
+
+	"github.com/min1324/heap"
 )
 
 // func TestHeap_Main(t *testing.T) {

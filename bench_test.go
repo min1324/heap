@@ -1,8 +1,9 @@
 package heap_test
 
 import (
-	"heap"
 	"testing"
+
+	"github.com/min1324/heap"
 )
 
 var (

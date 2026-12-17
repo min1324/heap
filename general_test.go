@@ -2,9 +2,10 @@ package heap_test
 
 import (
 	"fmt"
-	"heap"
 	"reflect"
 	"testing"
+
+	"github.com/min1324/heap"
 )
 
 var testShortCap = 1 << 10
