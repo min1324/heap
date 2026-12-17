@@ -18,7 +18,7 @@ type Interface interface {
 	Cap() int
 	Slice() []any
 	Init(cap int, f func(a, b any) bool)
-	BatchPush(vals ...any) (ok int)
+	BatchPush(vals ...any) (n int)
 	BatchPop(count int) (vals []any)
 }
 
@@ -34,6 +34,10 @@ func NewTopTestInterface(cap int, f func(a, b any) bool) Interface {
 	return heap.NewTopK(cap, f)
 }
 
+func NewDTestInterface(cap int, f func(a, b any) bool) Interface {
+	return heap.NewDHeap(4, cap, f)
+}
+
 func newFactor(h Interface, cap int, f func(a, b any) bool) Interface {
 	switch reflect.TypeOf(h) {
 	case reflect.TypeOf(&heap.SliceHeap{}):
@@ -42,6 +46,8 @@ func newFactor(h Interface, cap int, f func(a, b any) bool) Interface {
 		return NewTypeTestInterface(cap, f)
 	case reflect.TypeOf(&heap.TopK[any]{}):
 		return NewTopTestInterface(cap, f)
+	case reflect.TypeOf(&heap.DHeap[any]{}):
+		return NewDTestInterface(cap, f)
 	}
 	return nil
 }
@@ -53,6 +59,7 @@ func perHeap(t *testing.T, f func(t *testing.T, h Interface)) {
 	heaps := []Interface{
 		&heap.SliceHeap{},
 		&heap.Type[any]{},
+		&heap.DHeap[any]{},
 	}
 	for _, heap := range heaps {
 		heap.Init(testShortCap, testLess)

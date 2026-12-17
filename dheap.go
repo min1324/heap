@@ -17,7 +17,6 @@ type DHeap[T any] struct {
 	flag atomic.Bool
 	d    int
 	heap typeEntry[T]
-	len  atomic.Uint32
 	cap  atomic.Uint32
 }
 
@@ -55,7 +54,6 @@ func (t *DHeap[T]) InitD(D int, cap int, f func(a, b T) bool) {
 		cap = 0
 	}
 	t.d = D
-	t.len.Store(0)
 	t.cap.Store(uint32(cap))
 	t.heap.Init(cap, f)
 	t.flag.Store(true)
@@ -63,7 +61,7 @@ func (t *DHeap[T]) InitD(D int, cap int, f func(a, b T) bool) {
 
 // Len 返回 DHeap[T] 的长度。
 func (t *DHeap[T]) Len() int {
-	return int(t.len.Load())
+	return t.heap.Len()
 }
 
 // Cap 返回 DHeap[T] 的容量。
@@ -80,9 +78,9 @@ func (t *DHeap[T]) Empty() bool {
 func (t *DHeap[T]) Full() bool {
 	c := t.cap.Load()
 	if c == 0 {
-		return t.len.Load() == MaxCap
+		return t.Len() == MaxCap
 	}
-	return t.len.Load() == c
+	return uint32(t.Len()) == c
 }
 
 // Push 向 DHeap[T] 中插入元素。如果堆已满返回false。
@@ -96,7 +94,6 @@ func (t *DHeap[T]) Push(x T) bool {
 		return false
 	}
 	PushD(&t.heap, x, t.d)
-	t.len.Store(uint32(t.heap.Len()))
 	return true
 }
 
@@ -111,7 +108,6 @@ func (t *DHeap[T]) Pop() (val T, ok bool) {
 		return val, false
 	}
 	val = PopD(&t.heap, t.d)
-	t.len.Store(uint32(t.heap.Len()))
 	return val, true
 }
 
@@ -140,7 +136,6 @@ func (t *DHeap[T]) Remove(i int) (val T, loaded bool) {
 		return val, false
 	}
 	val = RemoveD(&t.heap, i, t.d)
-	t.len.Store(uint32(t.heap.Len()))
 	return val, true
 }
 
@@ -157,10 +152,7 @@ func (t *DHeap[T]) Clone() *DHeap[T] {
 	}
 	cp.heap.data = make([]T, t.heap.Len())
 	copy(cp.heap.data, t.heap.data)
-	cp.len.Store(uint32(t.heap.Len()))
 	cp.cap.Store(t.cap.Load())
-	cp.d = t.d
-	cp.flag.Store(true)
 	return cp
 }
 
@@ -188,7 +180,7 @@ func (h *DHeap[T]) BatchPush(vals ...T) int {
 	if h.Full() {
 		return 0
 	}
-	oldLen := h.heap.Len()
+	oldLen := h.Len()
 	n := len(vals)
 
 	capLimit := int(h.cap.Load())
@@ -198,8 +190,8 @@ func (h *DHeap[T]) BatchPush(vals ...T) int {
 			n = letNum
 		}
 	}
-	if capLimit > 0 && (n < capLimit>>3) && (n+oldLen < capLimit) {
-		// vals小于 1/8 容量直接用push
+	// 对于少量元素，直接用push插入
+	if (n < h.Len()>>2) && (n+oldLen < cap(h.heap.data)) {
 		for i := 0; i < n; i++ {
 			PushD(&h.heap, vals[i], h.d)
 		}
@@ -207,7 +199,6 @@ func (h *DHeap[T]) BatchPush(vals ...T) int {
 		h.heap.data = append(h.heap.data, vals[:n]...)
 		InitD(&h.heap, h.d)
 	}
-	h.len.Store(uint32(h.heap.Len()))
 	return n
 }
 
@@ -229,7 +220,6 @@ func (h *DHeap[T]) BatchPop(num int) []T {
 	for i := 0; i < num; i++ {
 		result = append(result, PopD(&h.heap, h.d))
 	}
-	h.len.Store(uint32(h.heap.Len()))
 	return result
 }
 
