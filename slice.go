@@ -11,7 +11,6 @@ type SliceHeap struct {
 	mu   sync.Mutex
 	flag atomic.Bool   // 初始化标志
 	cap  atomic.Uint32 // 容量,如果为0表示无容量限制，防止内存泄漏使用最大容量 MaxCap
-	len  atomic.Uint32 // 当前长度
 	heap sliceEntry
 }
 
@@ -38,7 +37,6 @@ func (h *SliceHeap) Init(cap int, f func(a, b any) bool) {
 	if cap < 1 || cap > MaxCap {
 		cap = 0
 	}
-	h.len.Store(0)
 	h.cap.Store(uint32(cap))
 	h.heap.Init(cap, f)
 	h.flag.Store(true)
@@ -46,7 +44,7 @@ func (h *SliceHeap) Init(cap int, f func(a, b any) bool) {
 
 // Len 返回堆的长度。
 func (h *SliceHeap) Len() int {
-	return int(h.len.Load())
+	return h.heap.Len()
 }
 
 // Cap 返回堆的容量。
@@ -63,9 +61,9 @@ func (h *SliceHeap) Empty() bool {
 func (h *SliceHeap) Full() bool {
 	c := h.cap.Load()
 	if c == 0 {
-		return h.len.Load() == MaxCap // no cap
+		return h.Len() == MaxCap // no cap
 	}
-	return h.len.Load() == c
+	return h.Len() == int(c)
 }
 
 // Push 向堆中添加一个元素。
@@ -79,7 +77,6 @@ func (h *SliceHeap) Push(x any) bool {
 		return false
 	}
 	heap.Push(&h.heap, x)
-	h.len.Store(uint32(h.heap.Len()))
 	return true
 }
 
@@ -94,7 +91,6 @@ func (h *SliceHeap) Pop() (val any, ok bool) {
 		return nil, false
 	}
 	val = heap.Pop(&h.heap)
-	h.len.Store(uint32(h.heap.Len()))
 	return val, true
 }
 
@@ -122,7 +118,6 @@ func (h *SliceHeap) Remove(i int) (val any, loaded bool) {
 		return nil, false
 	}
 	val = heap.Remove(&h.heap, i)
-	h.len.Store(uint32(h.heap.Len()))
 	return val, true
 }
 
@@ -139,7 +134,6 @@ func (h *SliceHeap) Clone() *SliceHeap {
 	}
 	cp.heap.data = make([]any, h.heap.Len())
 	copy(cp.heap.data, h.heap.data)
-	cp.len.Store(uint32(h.heap.Len()))
 	cp.cap.Store(h.cap.Load())
 	return cp
 }
@@ -168,22 +162,25 @@ func (h *SliceHeap) BatchPush(vals ...any) int {
 	if h.Full() {
 		return 0
 	}
-	oldLen := h.heap.Len()
+	oldLen := h.Len()
 	n := len(vals)
-	letNum := h.Cap() - oldLen
-	if h.cap.Load() > 0 && n > letNum {
-		n = letNum
-	}
-	if n > h.Cap()>>1 {
-		// 如果n大于容量的一半，则直接使用heap.Init
-		h.heap.data = append(h.heap.data, vals[:n]...)
-		heap.Init(&h.heap)
-	} else {
-		for i := 0; i < n; i++ {
-			heap.Push(&h.heap, vals[i])
+
+	capLimit := int(h.cap.Load())
+	if capLimit > 0 {
+		letNum := h.Cap() - oldLen
+		if n > letNum {
+			n = letNum
 		}
 	}
-	h.len.Store(uint32(h.heap.Len()))
+	// 对于少量元素，直接用push插入
+	if (n < h.Len()>>2) && (n+oldLen < cap(h.heap.data)) {
+		for i := 0; i < n; i++ {
+			Push(&h.heap, vals[i])
+		}
+	} else {
+		h.heap.data = append(h.heap.data, vals[:n]...)
+		Init(&h.heap)
+	}
 	return n
 }
 
@@ -197,7 +194,7 @@ func (h *SliceHeap) BatchPop(num int) []any {
 	if h.Empty() {
 		return nil
 	}
-	hLen := h.heap.Len()
+	hLen := h.Len()
 	if num > hLen {
 		num = hLen
 	}
@@ -205,7 +202,6 @@ func (h *SliceHeap) BatchPop(num int) []any {
 	for i := 0; i < num; i++ {
 		result = append(result, heap.Pop(&h.heap))
 	}
-	h.len.Store(uint32(h.heap.Len()))
 	return result
 }
 

@@ -10,7 +10,6 @@ type Type[T any] struct {
 	mu   sync.Mutex
 	flag atomic.Bool // 初始化标志
 	cap  atomic.Uint32
-	len  atomic.Uint32
 	heap typeEntry[T]
 }
 
@@ -18,6 +17,14 @@ type Type[T any] struct {
 func NewType[T any](cap int, f func(a, b T) bool) *Type[T] {
 	var t Type[T]
 	t.Init(cap, f)
+	return &t
+}
+
+func NewWithSlice[T any](arr []T, f func(a, b T) bool) *Type[T] {
+	var t Type[T]
+	t.Init(cap(arr), f)
+	copy(t.heap.data, arr)
+	Init(&t.heap)
 	return &t
 }
 
@@ -39,7 +46,6 @@ func (t *Type[T]) Init(cap int, f func(a, b T) bool) {
 	if cap < 1 || cap > MaxCap {
 		cap = 0
 	}
-	t.len.Store(0)
 	t.cap.Store(uint32(cap))
 	t.heap.Init(cap, f)
 	t.flag.Store(true)
@@ -47,7 +53,7 @@ func (t *Type[T]) Init(cap int, f func(a, b T) bool) {
 
 // Len 返回 Type[T] 的长度。
 func (t *Type[T]) Len() int {
-	return int(t.len.Load())
+	return t.heap.Len()
 }
 
 // Cap 返回 Type[T] 的容量。
@@ -64,9 +70,9 @@ func (t *Type[T]) Empty() bool {
 func (t *Type[T]) Full() bool {
 	c := t.cap.Load()
 	if c == 0 {
-		return t.len.Load() == MaxCap
+		return t.Len() == MaxCap
 	}
-	return t.len.Load() == c
+	return uint32(t.Len()) == c
 }
 
 // Push 向 Type[T] 中插入元素。如果堆已满返回false。
@@ -80,7 +86,6 @@ func (t *Type[T]) Push(x T) bool {
 		return false
 	}
 	Push(&t.heap, x)
-	t.len.Store(uint32(t.heap.Len()))
 	return true
 }
 
@@ -95,7 +100,6 @@ func (t *Type[T]) Pop() (val T, ok bool) {
 		return val, false
 	}
 	val = Pop(&t.heap)
-	t.len.Store(uint32(t.heap.Len()))
 	return val, true
 }
 
@@ -124,7 +128,6 @@ func (t *Type[T]) Remove(i int) (val T, loaded bool) {
 		return val, false
 	}
 	val = Remove(&t.heap, i)
-	t.len.Store(uint32(t.heap.Len()))
 	return val, true
 }
 
@@ -141,7 +144,6 @@ func (t *Type[T]) Clone() *Type[T] {
 	}
 	cp.heap.data = make([]T, t.heap.Len())
 	copy(cp.heap.data, t.heap.data)
-	cp.len.Store(uint32(t.heap.Len()))
 	cp.cap.Store(t.cap.Load())
 	cp.flag.Store(true)
 	return cp
@@ -171,7 +173,7 @@ func (h *Type[T]) BatchPush(vals ...T) int {
 	if h.Full() {
 		return 0
 	}
-	oldLen := h.heap.Len()
+	oldLen := h.Len()
 	n := len(vals)
 
 	capLimit := int(h.cap.Load())
@@ -181,8 +183,8 @@ func (h *Type[T]) BatchPush(vals ...T) int {
 			n = letNum
 		}
 	}
-	if capLimit > 0 && (n < capLimit>>3) && (n+oldLen < capLimit) {
-		// vals小于 1/8 容量直接用push
+	// 对于少量元素，直接用push插入
+	if (n < h.Len()>>2) && (n+oldLen < cap(h.heap.data)) {
 		for i := 0; i < n; i++ {
 			Push(&h.heap, vals[i])
 		}
@@ -190,7 +192,6 @@ func (h *Type[T]) BatchPush(vals ...T) int {
 		h.heap.data = append(h.heap.data, vals[:n]...)
 		Init(&h.heap)
 	}
-	h.len.Store(uint32(h.heap.Len()))
 	return n
 }
 
@@ -204,7 +205,7 @@ func (h *Type[T]) BatchPop(num int) []T {
 	if h.Empty() {
 		return nil
 	}
-	hLen := h.heap.Len()
+	hLen := h.Len()
 	if num > hLen {
 		num = hLen
 	}
@@ -212,7 +213,6 @@ func (h *Type[T]) BatchPop(num int) []T {
 	for i := 0; i < num; i++ {
 		result = append(result, Pop(&h.heap))
 	}
-	h.len.Store(uint32(h.heap.Len()))
 	return result
 }
 

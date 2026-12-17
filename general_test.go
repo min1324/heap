@@ -267,6 +267,7 @@ func TestSliceHeap_BatchPush(t *testing.T) {
 			cap int
 			f   func(a any, b any) bool
 			// Named input parameters for target function.
+			pre   []any // 预存
 			vals  []any
 			want  int
 			want2 []any
@@ -296,10 +297,22 @@ func TestSliceHeap_BatchPush(t *testing.T) {
 				want:  11,
 				want2: []any{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
 			},
+			{
+				name:  "容量为0",
+				cap:   0,
+				f:     func(a any, b any) bool { return a.(int) < b.(int) },
+				pre:   []any{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20},
+				vals:  []any{21, 22, 23},
+				want:  3,
+				want2: []any{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23},
+			},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				h := newFactor(h, tt.cap, tt.f)
+				for i := range tt.pre {
+					h.Push(tt.pre[i])
+				}
 				got := h.BatchPush(tt.vals...)
 				// TODO: update the condition below to compare got with tt.want.
 				if got != tt.want {
